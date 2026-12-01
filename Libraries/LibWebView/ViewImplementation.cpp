@@ -6100,7 +6100,7 @@ NonnullRefPtr<Core::Promise<String>> ViewImplementation::request_internal_page_i
     return promise;
 }
 
-void ViewImplementation::did_receive_internal_page_info(Badge<WebContentPage>, PageInfoType, Optional<Core::AnonymousBuffer> const& info)
+void ViewImplementation::did_receive_internal_page_info(Badge<WebContentPage>, PageInfoType, Optional<IPC::BufferCopiedOnReceipt> const& info)
 {
     // A renderer answers a page info request; any other page info it sends is misbehavior.
     if (!m_pending_info_request) {
