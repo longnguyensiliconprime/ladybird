@@ -88,6 +88,41 @@ static AutocompleteMatchClass classify_match(StringView folded_query, StringView
     return AutocompleteMatchClass::None;
 }
 
+static i32 match_relevance(AutocompleteMatchClass match_class);
+
+static Optional<String> folded_decoded_url(StringView url)
+{
+    if (!url.contains("xn--"sv) && !url.contains('%'))
+        return {};
+
+    auto parsed_url = URL::Parser::basic_parse(url);
+    if (!parsed_url.has_value())
+        return {};
+
+    auto decoded_url = url_for_editing(*parsed_url);
+    if (decoded_url == url)
+        return {};
+    return MUST(decoded_url.to_casefold());
+}
+
+static AutocompleteMatchClass classify_url_match(StringView folded_query, String const& url, Optional<StringView> folded_title)
+{
+    auto folded_url = MUST(url.to_casefold());
+    auto match_class = classify_match(folded_query, folded_url, folded_title);
+
+    if (auto decoded_url = folded_decoded_url(url); decoded_url.has_value()) {
+        // The query can hold percent-encoded text that the decoded address shows decoded.
+        Optional<String> decoded_query;
+        if (folded_query.contains('%'))
+            decoded_query = MUST(address_text_for_editing(folded_query).to_casefold());
+
+        auto decoded_match_class = classify_match(decoded_query.has_value() ? decoded_query->bytes_as_string_view() : folded_query, *decoded_url, {});
+        if (match_relevance(decoded_match_class) > match_relevance(match_class))
+            match_class = decoded_match_class;
+    }
+    return match_class;
+}
+
 static i32 match_relevance(AutocompleteMatchClass match_class)
 {
     switch (match_class) {
@@ -162,8 +197,7 @@ static void add_aggregated_origin_entries(StringView folded_query, Vector<Histor
         if (!origin_url.has_value())
             continue;
 
-        auto folded_origin_url = MUST(origin_url->to_casefold());
-        auto match_class = classify_match(folded_query, folded_origin_url, {});
+        auto match_class = classify_url_match(folded_query, *origin_url, {});
         if (match_class != AutocompleteMatchClass::ExactURL && match_class != AutocompleteMatchClass::URLPrefix)
             continue;
 
@@ -237,7 +271,6 @@ Vector<AutocompleteSuggestion> rank_history_suggestions(StringView query, Vector
     suggestions.ensure_capacity(history_entries.size());
 
     for (auto& entry : history_entries) {
-        auto folded_url = MUST(entry.url.to_casefold());
         Optional<String> folded_title;
         if (entry.title.has_value())
             folded_title = MUST(entry.title->to_casefold());
@@ -246,9 +279,9 @@ Vector<AutocompleteSuggestion> rank_history_suggestions(StringView query, Vector
         if (query_length >= 3 && folded_title.has_value())
             folded_title_for_matching = folded_title->bytes_as_string_view();
 
-        auto match_class = classify_match(
+        auto match_class = classify_url_match(
             folded_query,
-            folded_url,
+            entry.url,
             folded_title_for_matching);
         if (query_length >= 3 && folded_title == folded_query && match_relevance(AutocompleteMatchClass::ExactTitle) > match_relevance(match_class))
             match_class = AutocompleteMatchClass::ExactTitle;
@@ -331,10 +364,9 @@ Vector<AutocompleteSuggestion> rank_bookmark_suggestions(StringView query, Vecto
     suggestions.ensure_capacity(bookmarks.size());
 
     for (auto const& bookmark : bookmarks) {
-        auto folded_url = MUST(bookmark.url.to_casefold());
         auto folded_title = bookmark.title.map([](auto const& title) { return MUST(title.to_casefold()); });
 
-        auto match_class = classify_match(folded_query, folded_url, {});
+        auto match_class = classify_url_match(folded_query, bookmark.url, {});
         auto title_match_class = AutocompleteMatchClass::None;
         if (folded_title.has_value() && *folded_title == folded_query)
             title_match_class = AutocompleteMatchClass::ExactTitle;
@@ -453,8 +485,7 @@ Vector<AutocompleteSuggestion> rank_engagement_suggestions(StringView query, Vec
 
         if (engagement.destination_kind == OmniboxDestinationKind::URL) {
             auto folded_query = MUST(MUST(String::from_utf8(query)).to_casefold());
-            auto folded_destination = MUST(engagement.destination.to_casefold());
-            auto url_match_class = classify_match(folded_query, folded_destination, {});
+            auto url_match_class = classify_url_match(folded_query, engagement.destination, {});
             if (url_match_class == AutocompleteMatchClass::ExactURL || url_match_class == AutocompleteMatchClass::URLPrefix) {
                 match_class = url_match_class;
                 adjusted_match_relevance = match_relevance(url_match_class);
