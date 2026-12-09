@@ -233,11 +233,14 @@ void HTMLSelectElement::show_the_picker_if_applicable()
     // NB: An open picker keeps the IDs of the items it shows, so a choice among them still picks the same option.
     if (!is_open())
         m_select_item_option_elements.clear();
-    request_the_picker();
-    set_is_open(true);
+    // NB: The page refuses the request while another picker or dialog is showing, and then the select stays closed.
+    if (request_the_picker())
+        set_is_open(true);
+    else
+        m_select_item_option_elements.clear();
 }
 
-void HTMLSelectElement::request_the_picker()
+bool HTMLSelectElement::request_the_picker()
 {
     // Each option item's ID is one past its index in m_select_item_option_elements. An option keeps its ID for as
     // long as the picker stays open, so a choice made among items sent before the options changed picks the same
@@ -286,11 +289,11 @@ void HTMLSelectElement::request_the_picker()
     auto weak_element = GC::Weak<HTMLSelectElement> { *this };
     auto navigable = document().navigable();
     if (!navigable)
-        return;
+        return false;
     CSSPixelRect rect;
     DOM::RustFFI::rust_dom_element_bounding_client_rect(this, &rect);
     auto position = navigable->to_page_position(Web::CSSPixelPoint { rect.x(), rect.bottom() });
-    document().page().did_request_select_dropdown(weak_element, navigable->local_root()->id(), position, rect.width(), move(select_items));
+    return document().page().did_request_select_dropdown(weak_element, navigable->local_root()->id(), position, rect.width(), move(select_items));
 }
 
 // https://html.spec.whatwg.org/multipage/input.html#dom-select-showpicker

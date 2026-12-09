@@ -108,7 +108,7 @@ private:
     GC::Member<DOM::Element> m_label_sizer_element;
     GC::Member<DOM::Element> m_chevron_icon_element;
 
-    void request_the_picker();
+    bool request_the_picker();
     void create_list_box_shadow_tree(DOM::ShadowRoot&);
     void update_list_box();
     void handle_list_box_mousedown(DOM::Event const&, UIEvents::MouseEventData const&);
