@@ -62,7 +62,7 @@ public:
 
     // https://html.spec.whatwg.org/multipage/rendering.html#the-select-element-2
     bool renders_as_list_box() const;
-    void list_box_options_did_change();
+    void options_did_change();
     bool type_ahead(u32 code_point);
     bool handle_list_box_key(UIEvents::KeyCode, u32 modifiers);
     bool handle_dropdown_key(UIEvents::KeyCode, u32 modifiers);
@@ -101,12 +101,14 @@ private:
 
     bool m_is_open { false };
     bool m_chevron_icon_hidden { false };
+    bool m_picker_update_queued { false };
     Vector<GC::Ref<HTMLOptionElement>> m_select_item_option_elements;
     GC::Member<DOM::Element> m_inner_text_element;
     GC::Member<DOM::Element> m_selected_label_element;
     GC::Member<DOM::Element> m_label_sizer_element;
     GC::Member<DOM::Element> m_chevron_icon_element;
 
+    void request_the_picker();
     void create_list_box_shadow_tree(DOM::ShadowRoot&);
     void update_list_box();
     void handle_list_box_mousedown(DOM::Event const&, UIEvents::MouseEventData const&);

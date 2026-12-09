@@ -8,6 +8,7 @@
  */
 
 #include <AK/NeverDestroyed.h>
+#include <LibGC/RootHashMap.h>
 #include <LibWeb/Bindings/Wrappable.h>
 #include <LibWeb/CSS/CSSStyleProperties.h>
 #include <LibWeb/CSS/Invalidation/ElementStateInvalidator.h>
@@ -135,7 +136,7 @@ void HTMLSelectElement::children_changed(ChildrenChangedMetadata const& metadata
     //     of options gains or loses it, so the select only builds its list box rows again. Those show the label of
     //     each optgroup child too, even one with no options.
     if (metadata.type != ChildrenChangedMetadata::Type::Mutation)
-        list_box_options_did_change();
+        options_did_change();
 }
 
 Optional<ARIA::Role> HTMLSelectElement::default_role() const
@@ -229,13 +230,29 @@ void HTMLSelectElement::show_the_picker_if_applicable()
     //    (If this closes a file selection picker, then per the above that will lead to firing either input and change
     //    events, or a cancel event.)
 
-    // Populate select items
-    // NB: Each option item's ID is one past its index in m_select_item_option_elements.
+    // NB: An open picker keeps the IDs of the items it shows, so a choice among them still picks the same option.
+    if (!is_open())
+        m_select_item_option_elements.clear();
+    request_the_picker();
+    set_is_open(true);
+}
+
+void HTMLSelectElement::request_the_picker()
+{
+    // Each option item's ID is one past its index in m_select_item_option_elements. An option keeps its ID for as
+    // long as the picker stays open, so a choice made among items sent before the options changed picks the same
+    // option.
     Vector<SelectItem> select_items;
-    m_select_item_option_elements.clear();
+    GC::RootHashMap<HTMLOptionElement*, size_t> index_of_option;
+    for (size_t i = 0; i < m_select_item_option_elements.size(); ++i)
+        index_of_option.set(m_select_item_option_elements[i].ptr(), i);
     auto create_select_item_option = [&](HTMLOptionElement& option_element) {
-        m_select_item_option_elements.append(option_element);
-        return SelectItemOption { static_cast<u32>(m_select_item_option_elements.size()), option_selectedness(option_element), option_is_disabled(option_element), Infra::strip_and_collapse_whitespace(option_label(option_element)), option_value(option_element) };
+        Optional<size_t> index = index_of_option.get(&option_element);
+        if (!index.has_value()) {
+            m_select_item_option_elements.append(option_element);
+            index = m_select_item_option_elements.size() - 1;
+        }
+        return SelectItemOption { static_cast<u32>(*index + 1), option_selectedness(option_element), option_is_disabled(option_element), Infra::strip_and_collapse_whitespace(option_label(option_element)), option_value(option_element) };
     };
     for (auto const& child : children_as_vector()) {
         if (auto const* opt_group_element = as_if<HTMLOptGroupElement>(*child)) {
@@ -267,12 +284,13 @@ void HTMLSelectElement::show_the_picker_if_applicable()
 
     // Request select dropdown
     auto weak_element = GC::Weak<HTMLSelectElement> { *this };
+    auto navigable = document().navigable();
+    if (!navigable)
+        return;
     CSSPixelRect rect;
     DOM::RustFFI::rust_dom_element_bounding_client_rect(this, &rect);
-    auto navigable = document().navigable();
     auto position = navigable->to_page_position(Web::CSSPixelPoint { rect.x(), rect.bottom() });
     document().page().did_request_select_dropdown(weak_element, navigable->local_root()->id(), position, rect.width(), move(select_items));
-    set_is_open(true);
 }
 
 // https://html.spec.whatwg.org/multipage/input.html#dom-select-showpicker
@@ -320,14 +338,22 @@ void HTMLSelectElement::did_select_item(Optional<u32> const& id)
 {
     set_is_open(false);
 
-    if (!id.has_value())
+    GC::Ptr<HTMLOptionElement> chosen_option;
+    if (id.has_value() && *id >= 1 && *id <= m_select_item_option_elements.size())
+        chosen_option = m_select_item_option_elements[*id - 1];
+    // The items of a closed picker keep no options alive.
+    m_select_item_option_elements.clear();
+    if (!chosen_option)
         return;
 
-    for (auto const& option_element : list_of_options())
-        option_set_selected(*option_element, false);
+    // The chosen option can have left the select since the picker last showed it.
+    auto options = list_of_options();
+    if (!options.contains_slow(GC::Root<HTMLOptionElement> { *chosen_option }))
+        return;
 
-    if (*id >= 1 && *id <= m_select_item_option_elements.size())
-        option_set_selected(*m_select_item_option_elements[*id - 1], true);
+    for (auto const& option_element : options)
+        option_set_selected(*option_element, false);
+    option_set_selected(*chosen_option, true);
 
     clone_selected_option_into_select_button();
     send_select_update_notifications();
@@ -414,7 +440,7 @@ void HTMLSelectElement::update_option_selection_label(HTMLOptionElement& option)
 {
     auto* select = as_if<HTMLSelectElement>(option_cached_nearest_ancestor_select(option));
     if (select)
-        select->list_box_options_did_change();
+        select->options_did_change();
     if (option_selectedness(option)) {
         if (auto* select_element = option.first_ancestor_of_type<HTMLSelectElement>())
             select_element->clone_selected_option_into_select_button();
@@ -701,8 +727,25 @@ void HTMLSelectElement::create_list_box_shadow_tree(DOM::ShadowRoot& shadow_root
     update_list_box();
 }
 
-void HTMLSelectElement::list_box_options_did_change()
+void HTMLSelectElement::options_did_change()
 {
+    // An open picker shows the options as they are once the changes made before the next task are done.
+    if (is_open() && !renders_as_list_box() && !m_picker_update_queued) {
+        m_picker_update_queued = true;
+        queue_an_element_task(HTML::Task::Source::DOMManipulation, GC::create_function(GC::Heap::the(), GC::captures(*this), [](auto& self) {
+            self.m_picker_update_queued = false;
+            if (!self.is_open() || self.renders_as_list_box())
+                return;
+            // A select moved to a document that isn't shown has no picker to update.
+            if (!self.document().navigable() || !self.document().is_fully_active()) {
+                self.set_is_open(false);
+                self.m_select_item_option_elements.clear();
+                return;
+            }
+            self.request_the_picker();
+        }));
+    }
+
     // NB: The rows are built again once for any number of changes made to the options before the next task, so that
     //     inserting the options of a long list one by one does not build its rows over and over.
     if (!list_box_element() || m_list_box_state->update_queued)
