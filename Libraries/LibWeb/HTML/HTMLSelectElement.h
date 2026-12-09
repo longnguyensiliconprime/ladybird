@@ -65,6 +65,7 @@ public:
     void list_box_options_did_change();
     bool type_ahead(u32 code_point);
     bool handle_list_box_key(UIEvents::KeyCode, u32 modifiers);
+    bool handle_dropdown_key(UIEvents::KeyCode, u32 modifiers);
 
     bool user_validity() const { return m_select_core.user_validity; }
     void set_user_validity(bool);

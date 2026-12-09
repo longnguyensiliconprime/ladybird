@@ -987,4 +987,95 @@ bool HTMLSelectElement::handle_list_box_key(UIEvents::KeyCode key, u32 modifiers
     return true;
 }
 
+bool HTMLSelectElement::handle_dropdown_key(UIEvents::KeyCode key, u32 modifiers)
+{
+    if (renders_as_list_box() || !is_mutable() || is_open())
+        return false;
+
+    bool is_vertical_arrow = key == UIEvents::KeyCode::Key_Down || key == UIEvents::KeyCode::Key_Up;
+    // A space that continues a type-ahead search is part of the search.
+    bool opens_the_picker = (key == UIEvents::KeyCode::Key_Space && modifiers == UIEvents::Mod_None && !type_ahead_of(*this).is_searching())
+        || (is_vertical_arrow && modifiers == UIEvents::Mod_Alt);
+#if defined(AK_OS_MACOS)
+    opens_the_picker = opens_the_picker || (is_vertical_arrow && modifiers == UIEvents::Mod_None);
+#endif
+    if (opens_the_picker) {
+        show_the_picker_if_applicable();
+        return true;
+    }
+    if (modifiers != UIEvents::Mod_None)
+        return false;
+
+    auto options = list_of_options();
+    if (options.is_empty())
+        return first_is_one_of(key, UIEvents::KeyCode::Key_Down, UIEvents::KeyCode::Key_Right, UIEvents::KeyCode::Key_Up, UIEvents::KeyCode::Key_Left, UIEvents::KeyCode::Key_PageDown, UIEvents::KeyCode::Key_PageUp, UIEvents::KeyCode::Key_Home, UIEvents::KeyCode::Key_End);
+    Optional<size_t> current;
+    for (size_t i = 0; i < options.size(); ++i) {
+        if (option_selectedness(*options[i])) {
+            current = i;
+            break;
+        }
+    }
+
+    // The keys skip the options the picker leaves out, as well as disabled ones.
+    auto is_choosable = [&](HTMLOptionElement const& option) {
+        if (option_is_disabled(option) || option.has_attribute(AttributeNames::hidden))
+            return false;
+        auto const* group = as_if<HTMLOptGroupElement>(option.parent());
+        return !group || !group->has_attribute(AttributeNames::hidden);
+    };
+
+    // Moves by up to the given number of enabled options, and stops at the last enabled option on the way.
+    auto step = [&](bool forward, size_t count) -> Optional<size_t> {
+        Optional<size_t> target;
+        // With nothing selected, moving back starts after the last option.
+        auto index = forward ? current : current.value_or(options.size());
+        while (count > 0) {
+            if (forward ? (index.has_value() && *index + 1 >= options.size()) : *index == 0)
+                break;
+            index = forward ? (index.has_value() ? *index + 1 : 0) : *index - 1;
+            if (!is_choosable(*options[*index]))
+                continue;
+            target = index;
+            --count;
+        }
+        return target;
+    };
+    static constexpr size_t page_size = 3;
+    Optional<size_t> target;
+    switch (key) {
+    case UIEvents::KeyCode::Key_Down:
+    case UIEvents::KeyCode::Key_Right:
+        target = step(true, 1);
+        break;
+    case UIEvents::KeyCode::Key_Up:
+    case UIEvents::KeyCode::Key_Left:
+        target = step(false, 1);
+        break;
+    case UIEvents::KeyCode::Key_PageDown:
+        target = step(true, page_size);
+        break;
+    case UIEvents::KeyCode::Key_PageUp:
+        target = step(false, page_size);
+        break;
+    case UIEvents::KeyCode::Key_Home:
+        current = {};
+        target = step(true, 1);
+        break;
+    case UIEvents::KeyCode::Key_End:
+        current = options.size();
+        target = step(false, 1);
+        break;
+    default:
+        return false;
+    }
+
+    if (target.has_value() && !option_selectedness(*options[*target])) {
+        option_set_selected(*options[*target], true);
+        clone_selected_option_into_select_button();
+        send_select_update_notifications();
+    }
+    return true;
+}
+
 }
