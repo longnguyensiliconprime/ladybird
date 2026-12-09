@@ -1684,9 +1684,14 @@ bool HTMLInputElement::handle_radio_button_key(UIEvents::KeyCode key, u32 modifi
         forward = false;
         break;
     case UIEvents::KeyCode::Key_Right:
-    case UIEvents::KeyCode::Key_Left:
-        forward = (key == UIEvents::KeyCode::Key_Right) == (directionality() == Directionality::Ltr);
+    case UIEvents::KeyCode::Key_Left: {
+        // A keydown listener can have changed the direction just now.
+        document().update_style();
+        auto style = computed_style();
+        bool left_to_right = style ? style->direction() == CSS::Direction::Ltr : directionality() == Directionality::Ltr;
+        forward = (key == UIEvents::KeyCode::Key_Right) == left_to_right;
         break;
+    }
     default:
         return false;
     }
