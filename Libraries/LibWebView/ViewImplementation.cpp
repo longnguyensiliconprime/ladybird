@@ -3789,6 +3789,15 @@ void ViewImplementation::did_request_select_dropdown(Badge<WebContentPage>, WebC
         on_request_select_dropdown(to_widget_position(content_position), minimum_width / device_pixel_ratio(), move(items));
 }
 
+void ViewImplementation::did_close_select_dropdown(Badge<WebContentPage>, WebContentPage& closing_page)
+{
+    if (m_select_dropdown_page.ptr() != &closing_page)
+        return;
+    m_select_dropdown_page.clear();
+    if (on_close_select_dropdown)
+        on_close_select_dropdown();
+}
+
 void ViewImplementation::select_dropdown_closed(Optional<u32> const& selected_item_id)
 {
     NonnullRefPtr<WebContentPage> target = m_select_dropdown_page ? *m_select_dropdown_page : page();

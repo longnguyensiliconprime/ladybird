@@ -1,0 +1,7 @@
+first: open=true
+first after its removal: open=false picker=""
+second: open=true
+second after choosing Two: value=Two
+first after its adoption: open=false picker=""
+second: open=true
+second after choosing One: value=One

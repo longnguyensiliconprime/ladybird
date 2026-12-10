@@ -465,6 +465,7 @@ public:
     decltype(Hub::View::on_request_file_picker) on_request_file_picker;
     decltype(Hub::View::on_show_validation_message) on_show_validation_message;
     decltype(Hub::View::on_request_select_dropdown) on_request_select_dropdown;
+    decltype(Hub::View::on_close_select_dropdown) on_close_select_dropdown;
     decltype(Hub::View::on_finish_handling_key_event) on_finish_handling_key_event;
     decltype(Hub::View::on_finish_handling_mouse_event) on_finish_handling_mouse_event;
     decltype(Hub::View::on_picture_in_picture_control_activated) on_picture_in_picture_control_activated;

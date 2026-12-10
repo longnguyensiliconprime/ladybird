@@ -2355,6 +2355,8 @@ EventResult EventHandler::handle_keydown(UIEvents::KeyCode key, u32 modifiers, u
     if (auto* select = as_if<HTML::HTMLSelectElement>(document->focused_area().ptr())) {
         if (select->renders_as_list_box() && select->handle_list_box_key(key, modifiers & ~UIEvents::Mod_Keypad))
             return EventResult::Handled;
+        if (select == focused_area_before_keydown.ptr() && select->handle_dropdown_key(key, modifiers & ~UIEvents::Mod_Keypad))
+            return EventResult::Handled;
         auto types_a_character = code_point >= ' ' && !(code_point >= 0x7F && code_point <= 0x9F) && !is_unicode_surrogate(code_point);
         if (types_a_character && !should_ignore_keydown_event(code_point, modifiers, should_insert_text) && select->type_ahead(code_point))
             return EventResult::Handled;

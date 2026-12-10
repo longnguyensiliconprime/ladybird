@@ -2788,7 +2788,7 @@ public:
 
     static void list_box_options_changed(Node* select)
     {
-        as<HTML::HTMLSelectElement>(*select).list_box_options_did_change();
+        as<HTML::HTMLSelectElement>(*select).options_did_change();
     }
 
     // NB: The parser's insertions leave the list numbering alone, see RustFFI::InsertionKind::Parser.
