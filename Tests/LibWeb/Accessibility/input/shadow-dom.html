@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html>
+<body>
+<p>Light text</p>
+<div id="open-host"><p>Unslotted light text</p></div>
+<div id="closed-host"></div>
+<custom-card><span slot="title">Slotted text</span><em>Default slotted</em></custom-card>
+<custom-card></custom-card>
+<div id="outer-host"><button slot="inner">Slotted through two roots</button></div>
+<div id="hidden-host"></div>
+<input type="text" value="Field value">
+<details open><summary>Summary</summary><p>Details body</p></details>
+<script>
+    document.getElementById("open-host").attachShadow({ mode: "open" }).innerHTML = "<p>Shadow text</p><button>Shadow button</button>";
+    document.getElementById("closed-host").attachShadow({ mode: "closed" }).innerHTML = "<h3>Closed shadow heading</h3>";
+    customElements.define("custom-card", class extends HTMLElement {
+        constructor() {
+            super();
+            this.attachShadow({ mode: "open" }).innerHTML = "<h2><slot name='title'>Fallback title</slot></h2><p>Card body</p><slot></slot>";
+        }
+    });
+    const outerRoot = document.getElementById("outer-host").attachShadow({ mode: "open" });
+    outerRoot.innerHTML = "<section aria-label='Outer'><div id='inner-host'><slot name='inner' slot='nested'></slot></div></section>";
+    outerRoot.getElementById("inner-host").attachShadow({ mode: "open" }).innerHTML = "<nav aria-label='Inner'><slot name='nested'></slot></nav>";
+    document.getElementById("hidden-host").attachShadow({ mode: "open" }).innerHTML = "<p style='display:none'>Hidden shadow text</p><p aria-hidden='true'>Aria-hidden shadow text</p>";
+</script>
+</body>
+</html>
