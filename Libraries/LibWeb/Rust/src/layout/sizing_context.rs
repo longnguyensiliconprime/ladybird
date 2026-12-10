@@ -1862,12 +1862,19 @@ impl<'pass, 'container> SizingContext<'pass, 'container> {
     ) -> Option<TransferredInlineSizeLimits> {
         let node = sized.node;
         let facts = self.facts(node);
-        if !self.should_treat_inline_size_as_auto(sized, available_space) {
+        // NB: An intrinsic size keyword asks for the box's intrinsic size, which these limits apply to.
+        if !self.should_treat_inline_size_as_auto(sized, available_space)
+            && !self.style(node).width().is_intrinsic_sizing_constraint()
+        {
             return None;
         }
         let ratio = facts.preferred_aspect_ratio()?;
         let style = self.style(node);
-        let containing_block_inline_size = available_space.inline_size.to_px_or_zero();
+        // NB: Percentage padding resolves against the containing block's inline size, which the available space only is
+        //     where it is definite. Under an intrinsic sizing constraint it is zero.
+        let containing_block_inline_size = constraints
+            .percentage_basis_inline_size
+            .unwrap_or_else(|| available_space.inline_size.to_px_or_zero());
         // NB: The block axis padding may not be resolved into the used values yet, so it is resolved from the style.
         let definite_block_size = |size: &ComputedSize| -> Option<CssPixels> {
             if !size.is_length_percentage()
