@@ -1,0 +1,36 @@
+document
+  generic
+    paragraph
+      text leaf name="Light text"
+    generic
+      paragraph
+        text leaf name="Shadow text"
+      button name="Shadow button"
+        text leaf name="Shadow button"
+    generic
+      heading name="Closed shadow heading" level=3
+        text leaf name="Closed shadow heading"
+    heading name="Slotted text" level=2
+      generic
+        text leaf name="Slotted text"
+    paragraph
+      text leaf name="Card body"
+    emphasis
+      text leaf name="Default slotted"
+    heading name="Fallback title" level=2
+      text leaf name="Fallback title"
+    paragraph
+      text leaf name="Card body"
+    generic
+      region name="Outer"
+        generic
+          navigation name="Inner"
+            button name="Slotted through two roots"
+              text leaf name="Slotted through two roots"
+    generic
+    textbox value="Field value" editable
+    group expanded
+      button name="Summary"
+        text leaf name="Summary"
+      paragraph
+        text leaf name="Details body"
