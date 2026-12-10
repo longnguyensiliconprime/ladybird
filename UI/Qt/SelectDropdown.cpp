@@ -107,6 +107,13 @@ void SelectDropdown::open(QPoint const& global_position, int minimum_width, Vect
         return;
     }
 
+    // NB: A menu that close_without_reporting() took down leaves the event loop of the open() that showed it only after
+    //     the events queued with the close have run, so an open request among them waits for that open() to return.
+    if (m_in_event_loop) {
+        m_pending_open = PendingOpen { global_position, minimum_width, items };
+        return;
+    }
+
     m_suppress_close_report = false;
     m_type_ahead = {};
     m_chosen_item_id = {};
@@ -114,9 +121,11 @@ void SelectDropdown::open(QPoint const& global_position, int minimum_width, Vect
 
     // NB: The menu's event loop can delete the dropdown, along with the view it reports to.
     QPointer self { this };
+    m_in_event_loop = true;
     auto* action = exec(global_position);
     if (!self)
         return;
+    m_in_event_loop = false;
 
     // A highlighted action alone does not indicate a choice: Escape and an outside click also dismiss the menu.
     auto chosen_item_id = exchange(m_chosen_item_id, {});
@@ -124,10 +133,14 @@ void SelectDropdown::open(QPoint const& global_position, int minimum_width, Vect
         chosen_item_id = action->data().toUInt();
     qDeleteAll(exchange(m_retired_actions, {}));
 
-    if (exchange(m_suppress_close_report, false))
-        return;
-    if (on_closed)
+    auto pending_open = exchange(m_pending_open, {});
+    if (!exchange(m_suppress_close_report, false) && on_closed) {
         on_closed(chosen_item_id);
+        if (!self)
+            return;
+    }
+    if (pending_open.has_value())
+        open(pending_open->global_position, pending_open->minimum_width, pending_open->items);
 }
 
 // A closing menu flashes the action the user chose, and runs the event loop while it holds that action, so a refresh
@@ -267,6 +280,7 @@ void SelectDropdown::populate(QPoint const& global_position, int minimum_width, 
 
 void SelectDropdown::close_without_reporting()
 {
+    m_pending_open.clear();
     if (!isVisible())
         return;
     m_suppress_close_report = true;

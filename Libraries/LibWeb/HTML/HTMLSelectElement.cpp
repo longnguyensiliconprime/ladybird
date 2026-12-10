@@ -368,6 +368,23 @@ void HTMLSelectElement::inserted()
     create_shadow_tree_if_needed();
 }
 
+void HTMLSelectElement::removed_from(IsSubtreeRoot is_subtree_root, DOM::Node* old_ancestor, DOM::Node& old_root)
+{
+    Base::removed_from(is_subtree_root, old_ancestor, old_root);
+    // A select that leaves its document can't take a choice, so its picker closes without one.
+    if (!is_connected())
+        close_the_picker();
+}
+
+void HTMLSelectElement::close_the_picker()
+{
+    if (!is_open())
+        return;
+    set_is_open(false);
+    m_select_item_option_elements.clear();
+    document().page().close_select_dropdown_of(*this);
+}
+
 void HTMLSelectElement::select_step(DOM::RustFFI::SelectStep step)
 {
     switch (step) {
@@ -741,8 +758,7 @@ void HTMLSelectElement::options_did_change()
                 return;
             // A select moved to a document that isn't shown has no picker to update.
             if (!self.document().navigable() || !self.document().is_fully_active()) {
-                self.set_is_open(false);
-                self.m_select_item_option_elements.clear();
+                self.close_the_picker();
                 return;
             }
             self.request_the_picker();

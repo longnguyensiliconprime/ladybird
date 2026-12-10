@@ -4370,6 +4370,12 @@ void WebContentPage::did_show_validation_message(Web::HTML::CrossProcessId local
         target->view.on_show_validation_message(target->view.to_widget_position(target->position), move(message));
 }
 
+void WebContentPage::did_close_select_dropdown()
+{
+    if (auto* view = view_if_exists())
+        view->did_close_select_dropdown({}, *this);
+}
+
 void WebContentPage::did_request_select_dropdown(Web::HTML::CrossProcessId local_root_id, Gfx::IntPoint content_position, i32 minimum_width, Vector<Web::HTML::SelectItem> items)
 {
     if (auto target = view_position(local_root_id, content_position); target.has_value())

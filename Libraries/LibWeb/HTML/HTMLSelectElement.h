@@ -45,6 +45,7 @@ public:
     virtual void activation_behavior(DOM::Event const&) override;
 
     virtual void inserted() override;
+    virtual void removed_from(IsSubtreeRoot, DOM::Node* old_ancestor, DOM::Node& old_root) override;
 
     void did_select_item(Optional<u32> const& id);
 
@@ -109,6 +110,7 @@ private:
     GC::Member<DOM::Element> m_chevron_icon_element;
 
     bool request_the_picker();
+    void close_the_picker();
     void create_list_box_shadow_tree(DOM::ShadowRoot&);
     void update_list_box();
     void handle_list_box_mousedown(DOM::Event const&, UIEvents::MouseEventData const&);

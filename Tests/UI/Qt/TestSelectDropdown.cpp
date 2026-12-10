@@ -198,6 +198,42 @@ TEST_CASE(closing_without_reporting_reports_nothing)
     EXPECT(!report.selected_item_id.has_value());
 }
 
+TEST_CASE(an_open_that_follows_a_close_waits_for_the_closed_menu_to_return)
+{
+    QWidget web_view;
+    web_view.resize(800, 600);
+    web_view.show();
+
+    Ladybird::SelectDropdown dropdown(&web_view);
+    Report report;
+    record_reports(dropdown, report);
+
+    bool reopened = false;
+    QObject::connect(
+        &dropdown, &QMenu::aboutToShow, &dropdown, [&] {
+            QObject::connect(
+                &dropdown, &QMenu::aboutToShow, &dropdown, [&] {
+                    QTimer::singleShot(0, &dropdown, [&] {
+                        reopened = true;
+                        dropdown.setActiveAction(dropdown.actions()[2]);
+                        send_key(dropdown, Qt::Key_Return);
+                    });
+                },
+                Qt::SingleShotConnection);
+        },
+        Qt::SingleShotConnection);
+
+    open_and_interact(dropdown, three_options(), [&] {
+        dropdown.close_without_reporting();
+        dropdown.open(QPoint { 10, 10 }, 100, three_options());
+        EXPECT_EQ(report.calls, 0);
+    });
+    EXPECT(reopened);
+    EXPECT_EQ(report.calls, 1);
+    EXPECT(report.selected_item_id.has_value());
+    EXPECT_EQ(report.selected_item_id.value(), 3u);
+}
+
 TEST_CASE(deleting_the_dropdown_while_it_is_open_reports_nothing)
 {
     QWidget web_view;

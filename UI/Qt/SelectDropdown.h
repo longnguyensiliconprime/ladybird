@@ -37,7 +37,15 @@ private:
     void populate(QPoint const& global_position, int minimum_width, Vector<Web::HTML::SelectItem> const&);
     void retire_actions();
 
+    struct PendingOpen {
+        QPoint global_position;
+        int minimum_width { 0 };
+        Vector<Web::HTML::SelectItem> items;
+    };
+
     Web::HTML::SelectTypeAhead m_type_ahead;
+    bool m_in_event_loop { false };
+    Optional<PendingOpen> m_pending_open;
     bool m_suppress_close_report { false };
     Optional<u32> m_chosen_item_id;
     QList<QAction*> m_retired_actions;

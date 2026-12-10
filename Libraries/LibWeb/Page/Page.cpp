@@ -1644,6 +1644,16 @@ bool Page::did_request_select_dropdown(GC::Weak<HTML::HTMLSelectElement> target,
     return true;
 }
 
+void Page::close_select_dropdown_of(HTML::HTMLSelectElement const& select)
+{
+    if (m_pending_non_blocking_dialog != PendingNonBlockingDialog::Select || m_pending_non_blocking_dialog_target.ptr().ptr() != &select)
+        return;
+    m_pending_non_blocking_dialog = PendingNonBlockingDialog::None;
+    m_pending_non_blocking_dialog_target = nullptr;
+    m_select_dropdown_items.clear();
+    m_client->page_did_close_select_dropdown();
+}
+
 void Page::select_dropdown_closed(Optional<u32> const& selected_item_id)
 {
     if (m_pending_non_blocking_dialog == PendingNonBlockingDialog::Select) {

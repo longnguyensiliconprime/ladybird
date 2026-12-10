@@ -423,7 +423,7 @@ WebContentView::WebContentView(QWidget* window, Optional<u64> hub_view_id, WebCo
     on_request_select_dropdown = [this](Gfx::IntPoint content_position, i32 minimum_width, Vector<Web::HTML::SelectItem> items) {
         // NB: Showing the dropdown runs a nested event loop, which may destroy this view along with this callback. So it
         //     runs with nothing of the request on the stack.
-        QTimer::singleShot(0, m_select_dropdown, [this, content_position, minimum_width, items = AK::move(items), crash_count = m_select_dropdown_crash_count, refreshes_showing_menu = m_select_dropdown->isVisible()] {
+        QTimer::singleShot(0, m_select_dropdown, [this, content_position, minimum_width, items = AK::move(items), crash_count = m_select_dropdown_crash_count, refreshes_showing_menu = m_select_dropdown->isVisible() && m_select_dropdown_closes_queued == 0] {
             // NB: A request from a page that crashed since doesn't open, and neither do new options for a menu the user
             //     has closed since.
             if (crash_count != m_select_dropdown_crash_count || (refreshes_showing_menu && !m_select_dropdown->isVisible()))
@@ -433,6 +433,16 @@ WebContentView::WebContentView(QWidget* window, Optional<u64> hub_view_id, WebCo
             if (m_select_dropdown->parentWidget() != this->window())
                 m_select_dropdown->setParent(this->window(), m_select_dropdown->windowFlags());
             m_select_dropdown->open(map_point_to_global_position(content_position), minimum_width, items);
+        });
+    };
+
+    // NB: The close comes after any request still queued above, so it closes the menu that request shows. And a request
+    //     that comes after it is for a menu of its own, not new options for the menu it closes.
+    on_close_select_dropdown = [this] {
+        ++m_select_dropdown_closes_queued;
+        QTimer::singleShot(0, m_select_dropdown, [this] {
+            --m_select_dropdown_closes_queued;
+            m_select_dropdown->close_without_reporting();
         });
     };
 }
